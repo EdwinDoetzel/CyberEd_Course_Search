@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { ACC, AK, AKN, AU, CG, CO, CT, CV, CVF, D, DU, EN, EX, EXFR, FRC, GEO, IP, P, SCH, TB, TXU, WAB } from "./data";
 import { useGrokTheme } from "./theme";
-
 const PER = 25;
 const FIRST = ["Preliminary", "Basic Studies", "Complementary Studies", "Capstone"];
 
@@ -179,10 +178,9 @@ export default function App() {
   const [openOnly, setOpenOnly] = useState(false);
   const [onlineOnly, setOnlineOnly] = useState(false);
   const [q, setQ] = useState("");
-  const [shownN, setShownN] = useState(100);
+  const [page, setPage] = useState(1);
   const [narrow, setNarrow] = useState(false);
   const [drawer, setDrawer] = useState(false);
-  const sentinel = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [sbw, setSbw] = useState(0);
   const [hover, setHover] = useState<string>("");
@@ -335,16 +333,28 @@ export default function App() {
     const c = e !== 0 ? e : courseCmp(a, b);
     return sortKey === "exam" && sortDir === "desc" ? -c : c;
   }), deps.concat([sortKey, sortDir]));
-  const shown = hits.slice(0, shownN);
+  const PS = 8;
+  const pages = Math.max(1, Math.ceil(hits.length / PS));
+  const pg = Math.min(page, pages);
+  const shown = hits.slice((pg - 1) * PS, pg * PS);
+  const goPage = (p: number) => {
+    setPage(Math.max(1, Math.min(pages, p)));
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  };
+  const pageList = (cur: number, n: number): number[] => {
+    const out: number[] = [];
+    for (let p = 1; p <= n; p++) {
+      if (p === 1 || p === n || Math.abs(p - cur) <= 1) out.push(p);
+      else if (out[out.length - 1] !== 0) out.push(0);
+    }
+    return out;
+  };
 
   useEffect(() => {
-    setShownN(100);
+    setPage(1);
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }, deps.concat([sortKey, sortDir]));
   useEffect(() => {
-    const el = sentinel.current;
-    if (!el) return;
-    const root = scrollRef.current;
     const sc = scrollRef.current;
     const measure = () => { if (sc) setSbw(sc.offsetWidth - sc.clientWidth); };
     measure();
@@ -354,31 +364,11 @@ export default function App() {
       ro.observe(sc);
     }
     window.addEventListener("resize", measure);
-    const cleanupMeasure = () => {
+    return () => {
       if (ro) ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-    if (typeof IntersectionObserver === "undefined") {
-      if (!root) return cleanupMeasure;
-      const onScroll = () => {
-        const rb = root.getBoundingClientRect();
-        if (el.getBoundingClientRect().top < rb.bottom + 600) setShownN((n: number) => n + 100);
-      };
-      root.addEventListener("scroll", onScroll);
-      return () => {
-        root.removeEventListener("scroll", onScroll);
-        cleanupMeasure();
-      };
-    }
-    const io = new IntersectionObserver((ents: IntersectionObserverEntry[]) => {
-      if (ents.some((x: IntersectionObserverEntry) => x.isIntersecting)) setShownN((n: number) => n + 100);
-    }, { root: root, rootMargin: "600px" });
-    io.observe(el);
-    return () => {
-      io.disconnect();
-      cleanupMeasure();
-    };
-  }, [hits.length, shownN]);
+  }, [hits.length, pg]);
 
   const onSort = (col: SortCol) => {
     if (sortKey !== col) {
@@ -397,7 +387,7 @@ export default function App() {
     setAccSel([]); setCat("All"); setCode("All"); setSchool("All"); setLvlSel([]); setLangSel([]); setShowClosed(false);
     setFullOnly(false); setActiveOnly(false); setOpenOnly(false); setOnlineOnly(false); setQ(""); setSel(null); setExam(null);
     setSortKey("exam"); setSortDir("asc");
-    setShownN(100);
+    setPage(1);
   };
 
   // One press path for every filter button (checkboxes, Reset, search clear). The same press can arrive as pointerdown, mousedown, pointerup and click, through React props AND through capture listeners on window (below), so a press counts as soon as ANY of them arrives, and the rest of that same press are ignored.
@@ -468,8 +458,8 @@ export default function App() {
     color: theme.text.secondary,
     textAlign: "start",
     padding: "10px 12px",
-    borderBottom: "0.5px solid " + theme.border.default,
-    borderRight: "0.5px solid " + theme.border.default,
+    borderBottom: "1px solid " + theme.text.primary,
+    borderRight: "1px solid " + theme.text.primary,
     background: theme.bg.base,
   };
   const tdStyle: CSSProperties = {
@@ -477,8 +467,8 @@ export default function App() {
     color: theme.text.primary,
     textAlign: "start",
     padding: "8px 12px",
-    borderBottom: "0.5px solid " + theme.border.default,
-    borderRight: "0.5px solid " + theme.border.default,
+    borderBottom: "1px solid " + theme.text.primary,
+    borderRight: "1px solid " + theme.text.primary,
     verticalAlign: "top",
     overflowWrap: "break-word",
   };
@@ -486,7 +476,7 @@ export default function App() {
     display: "inline-block",
     ...theme.font.label,
     color: theme.text.secondary,
-    border: "0.5px solid " + theme.border.default,
+    border: "1px solid " + theme.text.primary,
     borderRadius: 4,
     padding: "1px 6px",
     marginRight: 4,
@@ -531,7 +521,7 @@ export default function App() {
   const dialog: CSSProperties = {
     background: theme.bg.elevated,
     color: theme.text.primary,
-    border: "1px solid " + theme.border.default,
+    border: "1px solid " + theme.text.primary,
     borderRadius: theme.radius.lg,
     padding: 24,
     maxWidth: 720,
@@ -622,7 +612,7 @@ export default function App() {
     <th
       scope="col"
       aria-sort={sortKey === col ? (sortDir === "asc" ? "ascending" : "descending") : "none"}
-      style={{ ...thStyle, boxSizing: "border-box", background: theme.bg.base, borderBottom: "none", borderRight: last ? "none" : "0.5px solid " + theme.border.default }}
+      style={{ ...thStyle, boxSizing: "border-box", background: theme.bg.base, borderBottom: "none", borderRight: last ? "none" : "1px solid " + theme.text.primary }}
     >
       <button type="button" style={thBtn} onClick={() => onSort(col)} aria-label={"Sort by " + label}>
         <span>{label}</span>
@@ -634,7 +624,7 @@ export default function App() {
 
   const BAR = 52;
   const lab: CSSProperties = { ...theme.font.label, color: theme.text.secondary, fontWeight: theme.weight.medium, marginBottom: 2, marginTop: 5 };
-  const selStyle: CSSProperties = { width: "100%", ...theme.font.body2, color: theme.text.primary, background: theme.bg.base, border: "0.5px solid " + theme.border.default, borderRadius: 6, padding: "6px 8px", fontFamily: theme.font.family };
+  const selStyle: CSSProperties = { width: "100%", ...theme.font.body2, color: theme.text.primary, background: theme.bg.base, border: "1px solid " + theme.text.primary, borderRadius: 6, padding: "6px 8px", fontFamily: theme.font.family };
   const cbRow: CSSProperties = { display: "flex", alignItems: "center", gap: 8, ...theme.font.body2, color: theme.text.primary, cursor: "pointer", padding: "1px 0" };
   const cb = (key: string, label: string, on: boolean, toggle: () => void) => (
     <button key={key} type="button" role="checkbox" aria-checked={on} {...tap("cb" + key, toggle)} style={{ ...cbRow, width: "100%", background: "transparent", border: "none", margin: 0, textAlign: "left", fontFamily: theme.font.family }}>
@@ -679,7 +669,7 @@ export default function App() {
       {cb("le", "English", langSel.indexOf("English") >= 0, () => toggleIn(langSel, "English", setLangSel))}
       {cb("lf", "Français", langSel.indexOf("Français") >= 0, () => toggleIn(langSel, "Français", setLangSel))}
       <div style={{ marginTop: 6 }}>
-        <button type="button" onClick={() => reset()} style={{ ...theme.font.body2, fontFamily: theme.font.family, color: theme.text.primary, background: theme.bg.base, border: "0.5px solid " + theme.border.default, borderRadius: 6, padding: "6px 12px", cursor: "pointer", whiteSpace: "nowrap" }}>
+        <button type="button" onClick={() => reset()} style={{ ...theme.font.body2, fontFamily: theme.font.family, color: theme.text.primary, background: theme.bg.base, border: "1px solid " + theme.text.primary, borderRadius: 6, padding: "6px 12px", cursor: "pointer", whiteSpace: "nowrap" }}>
           {L("Reset all filters", "Réinitialiser les filtres")}
         </button>
       </div>
@@ -688,7 +678,7 @@ export default function App() {
 
   return (
     <div style={{ fontFamily: theme.font.family, color: theme.text.primary, background: theme.bg.base, position: "fixed", inset: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-      <div style={{ flex: "0 0 auto", height: BAR, boxSizing: "border-box", display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: theme.bg.base, borderBottom: "0.5px solid " + theme.border.default }}>
+      <div style={{ flex: "0 0 auto", height: BAR, boxSizing: "border-box", display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", background: theme.bg.base, borderBottom: "1px solid " + theme.text.primary }}>
         {narrow ? (
           <button type="button" onClick={() => setDrawer(!drawer)} aria-expanded={drawer} style={{ ...selStyle, width: "auto", cursor: "pointer" }}>
             {L("Filters", "Filtres")}
@@ -713,13 +703,13 @@ export default function App() {
       </div>
       <div style={{ display: "flex", flex: "1 1 0", minHeight: 0, overflow: "hidden" }}>
         {!narrow ? (
-          <div role="complementary" style={{ position: "relative", zIndex: 2, flex: "0 0 240px", width: 240, height: "100%", boxSizing: "border-box", overflowY: "auto", padding: "6px 14px", borderRight: "0.5px solid " + theme.border.default }}>
+          <div role="complementary" style={{ position: "relative", zIndex: 2, flex: "0 0 240px", width: 240, height: "100%", boxSizing: "border-box", overflowY: "auto", padding: "6px 14px", borderRight: "1px solid " + theme.text.primary }}>
             {filters}
           </div>
         ) : null}
         <div style={{ flex: "1 1 0", minWidth: 0, height: "100%", display: "flex", flexDirection: "column", overflow: "hidden" }}>
-          {narrow && drawer ? <div style={{ flex: "0 0 auto", maxHeight: "50vh", overflowY: "auto", padding: "8px 12px", borderBottom: "0.5px solid " + theme.border.default }}>{filters}</div> : null}
-          <div style={{ flex: "0 0 auto", boxSizing: "border-box", margin: 0, padding: 0, paddingRight: sbw, background: theme.bg.base, borderBottom: "1px solid " + theme.border.default }}>
+          {narrow && drawer ? <div style={{ flex: "0 0 auto", maxHeight: "50vh", overflowY: "auto", padding: "8px 12px", borderBottom: "1px solid " + theme.text.primary }}>{filters}</div> : null}
+          <div style={{ flex: "0 0 auto", boxSizing: "border-box", margin: 0, padding: 0, paddingRight: sbw, background: theme.bg.base, borderBottom: "1px solid " + theme.text.primary }}>
             <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0, tableLayout: "fixed", margin: 0, padding: 0, fontFamily: theme.font.family }}>
               <colgroup>
                 <col style={{ width: "52%" }} />
@@ -794,7 +784,17 @@ export default function App() {
               ))}
             </tbody>
           </table>
-          {shownN < hits.length ? <div ref={sentinel} style={{ height: 1 }} /> : null}
+          {pages > 1 ? (
+            <nav aria-label={L("Pages", "Pages")} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 4, padding: "8px 12px", ...theme.font.body2, fontFamily: theme.font.family, color: theme.text.primary }}>
+              <button type="button" disabled={pg <= 1} onClick={() => goPage(pg - 1)} style={{ ...theme.font.body2, fontFamily: theme.font.family, background: "none", border: "none", borderRadius: 4, padding: "2px 6px", margin: 0, color: pg <= 1 ? theme.text.tertiary : theme.text.primary, cursor: pg <= 1 ? "default" : "pointer" }}>{"‹ " + L("Prev", "Préc.")}</button>
+              {pageList(pg, pages).map((p: number, k: number) => p === 0 ? (
+                <span key={"gap" + k} aria-hidden="true" style={{ padding: "2px 4px", color: theme.text.secondary }}>{"…"}</span>
+              ) : (
+                <button key={p} type="button" aria-label={L("Page ", "Page ") + p} aria-current={p === pg ? "page" : undefined} onClick={() => goPage(p)} style={{ ...theme.font.body2, fontFamily: theme.font.family, background: p === pg ? theme.text.primary : "none", color: p === pg ? theme.bg.base : theme.text.primary, fontWeight: p === pg ? theme.weight.semibold : theme.weight.regular, border: "none", borderRadius: 4, padding: "2px 7px", margin: 0, cursor: "pointer", minWidth: 24 }}>{p}</button>
+              ))}
+              <button type="button" disabled={pg >= pages} onClick={() => goPage(pg + 1)} style={{ ...theme.font.body2, fontFamily: theme.font.family, background: "none", border: "none", borderRadius: 4, padding: "2px 6px", margin: 0, color: pg >= pages ? theme.text.tertiary : theme.text.primary, cursor: pg >= pages ? "default" : "pointer" }}>{L("Next", "Suiv.") + " ›"}</button>
+            </nav>
+          ) : null}
           </div>
         </div>
       </div>
